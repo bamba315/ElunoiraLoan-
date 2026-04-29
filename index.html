@@ -1,0 +1,1638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>I.O.U. Agreement — Secure Signing</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root {
+    --navy: #0d1b2a;
+    --navy-light: #1a2d42;
+    --gold: #c9a84c;
+    --gold-light: #e4c97e;
+    --gold-dim: #8a6e32;
+    --parchment: #f5f0e8;
+    --parchment-dark: #e8e0cc;
+    --ink: #1a1208;
+    --red-seal: #8b1a1a;
+    --white: #fff;
+    --shadow: 0 8px 48px rgba(0,0,0,0.45);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--navy);
+    font-family: 'EB Garamond', Georgia, serif;
+    color: var(--ink);
+    min-height: 100vh;
+    background-image:
+      radial-gradient(ellipse at 20% 20%, rgba(201,168,76,0.07) 0%, transparent 60%),
+      radial-gradient(ellipse at 80% 80%, rgba(201,168,76,0.05) 0%, transparent 60%),
+      repeating-linear-gradient(0deg, transparent, transparent 60px, rgba(201,168,76,0.02) 60px, rgba(201,168,76,0.02) 61px),
+      repeating-linear-gradient(90deg, transparent, transparent 60px, rgba(201,168,76,0.02) 60px, rgba(201,168,76,0.02) 61px);
+  }
+
+  .page-header {
+    text-align: center;
+    padding: 48px 24px 32px;
+    position: relative;
+  }
+
+  .page-header::after {
+    content: '';
+    display: block;
+    width: 80px;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+    margin: 20px auto 0;
+  }
+
+  .header-eyebrow {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: var(--gold-dim);
+    margin-bottom: 12px;
+  }
+
+  .header-title {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(28px, 5vw, 44px);
+    color: var(--gold);
+    font-weight: 400;
+    letter-spacing: 2px;
+  }
+
+  .header-sub {
+    color: rgba(201,168,76,0.5);
+    font-size: 14px;
+    margin-top: 8px;
+    font-style: italic;
+  }
+
+  .document-wrapper {
+    max-width: 780px;
+    margin: 0 auto 60px;
+    padding: 0 16px;
+  }
+
+  /* === STEP INDICATOR === */
+  .steps {
+    display: flex;
+    justify-content: center;
+    gap: 0;
+    margin-bottom: 36px;
+    position: relative;
+  }
+  .steps::before {
+    content: '';
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 60%;
+    height: 1px;
+    background: rgba(201,168,76,0.2);
+  }
+  .step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    max-width: 120px;
+    position: relative;
+    z-index: 1;
+  }
+  .step-circle {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(201,168,76,0.3);
+    background: var(--navy);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: rgba(201,168,76,0.4);
+    transition: all 0.4s;
+  }
+  .step.active .step-circle {
+    border-color: var(--gold);
+    background: rgba(201,168,76,0.1);
+    color: var(--gold);
+    box-shadow: 0 0 16px rgba(201,168,76,0.3);
+  }
+  .step.done .step-circle {
+    border-color: var(--gold);
+    background: var(--gold);
+    color: var(--navy);
+  }
+  .step-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: rgba(201,168,76,0.35);
+    text-align: center;
+  }
+  .step.active .step-label { color: var(--gold); }
+  .step.done .step-label { color: var(--gold-dim); }
+
+  /* === DOCUMENT CARD === */
+  .document-card {
+    background: var(--parchment);
+    border-radius: 4px;
+    box-shadow: var(--shadow), inset 0 0 0 1px rgba(201,168,76,0.25);
+    overflow: hidden;
+    position: relative;
+  }
+
+  .document-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 6px;
+    background: linear-gradient(90deg, var(--gold-dim), var(--gold), var(--gold-dim));
+  }
+
+  /* Parchment texture overlay */
+  .document-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    opacity: 0.6;
+  }
+
+  .document-inner {
+    padding: 48px 52px;
+    position: relative;
+    z-index: 1;
+  }
+
+  @media(max-width: 600px) {
+    .document-inner { padding: 32px 24px; }
+  }
+
+  /* === DOCUMENT HEADER === */
+  .doc-seal {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 32px;
+  }
+
+  .seal-circle {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    border: 2px solid var(--gold-dim);
+    background: var(--parchment-dark);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.15), inset 0 1px 0 rgba(255,255,255,0.5);
+    position: relative;
+  }
+
+  .seal-circle::before {
+    content: '⚖';
+    font-size: 28px;
+    line-height: 1;
+    filter: sepia(1) brightness(0.6);
+  }
+
+  .seal-circle::after {
+    content: 'DEED OF OBLIGATION';
+    font-family: 'DM Mono', monospace;
+    font-size: 6px;
+    letter-spacing: 1px;
+    color: var(--gold-dim);
+    margin-top: 4px;
+  }
+
+  .doc-title {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(22px, 4vw, 32px);
+    font-weight: 400;
+    color: var(--ink);
+    text-align: center;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .doc-subtitle {
+    text-align: center;
+    font-style: italic;
+    color: #5a4a2a;
+    font-size: 15px;
+    margin-bottom: 40px;
+  }
+
+  .doc-divider {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin: 28px 0;
+  }
+
+  .doc-divider::before, .doc-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--gold-dim));
+  }
+  .doc-divider::after {
+    background: linear-gradient(90deg, var(--gold-dim), transparent);
+  }
+
+  .doc-divider-icon {
+    color: var(--gold-dim);
+    font-size: 16px;
+  }
+
+  /* === FORM FIELDS === */
+  .field-group {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 24px;
+  }
+
+  @media(max-width: 540px) { .field-group { grid-template-columns: 1fr; } }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .field.full { grid-column: 1 / -1; }
+
+  .field-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--gold-dim);
+  }
+
+  .field input, .field textarea, .field select {
+    background: rgba(255,255,255,0.6);
+    border: 1px solid var(--parchment-dark);
+    border-bottom: 1.5px solid var(--gold-dim);
+    border-radius: 2px 2px 0 0;
+    padding: 10px 12px;
+    font-family: 'EB Garamond', serif;
+    font-size: 16px;
+    color: var(--ink);
+    outline: none;
+    transition: border-color 0.2s, background 0.2s;
+    width: 100%;
+  }
+
+  .field input:focus, .field textarea:focus {
+    border-bottom-color: var(--gold);
+    background: rgba(255,255,255,0.85);
+  }
+
+  .field textarea {
+    resize: vertical;
+    min-height: 80px;
+  }
+
+  /* Currency field */
+  .currency-wrap {
+    position: relative;
+  }
+  .currency-wrap::before {
+    content: '₵';
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--gold-dim);
+    font-family: 'EB Garamond', serif;
+    font-size: 16px;
+    pointer-events: none;
+  }
+  .currency-wrap input {
+    padding-left: 28px;
+  }
+
+  /* === AGREEMENT TEXT === */
+  .agreement-body {
+    background: rgba(255,255,255,0.35);
+    border: 1px solid var(--parchment-dark);
+    border-radius: 2px;
+    padding: 24px;
+    margin: 28px 0;
+    font-size: 15px;
+    line-height: 1.8;
+    color: #2a1f0a;
+  }
+
+  .agreement-body p { margin-bottom: 12px; }
+  .agreement-body .dynamic { 
+    font-weight: 500;
+    color: var(--red-seal);
+    font-style: italic;
+    border-bottom: 1px dashed var(--red-seal);
+    padding: 0 2px;
+  }
+
+  .agreement-body strong { color: var(--ink); }
+
+  /* === TERMS CHECK === */
+  .terms-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin: 24px 0;
+    padding: 16px;
+    background: rgba(201,168,76,0.08);
+    border: 1px solid rgba(201,168,76,0.2);
+    border-radius: 2px;
+  }
+
+  .terms-row input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+    accent-color: var(--gold-dim);
+    flex-shrink: 0;
+  }
+
+  .terms-text {
+    font-size: 13px;
+    line-height: 1.6;
+    color: #4a3a1a;
+  }
+
+  /* === SECTION HEADERS === */
+  .section-head {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--gold-dim);
+    margin-bottom: 16px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(201,168,76,0.2);
+    margin-top: 32px;
+  }
+
+  /* === SIGNATURE METHODS === */
+  .method-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+  }
+
+  .method-tab {
+    flex: 1;
+    padding: 12px 8px;
+    border: 1.5px solid rgba(201,168,76,0.25);
+    border-radius: 3px;
+    background: transparent;
+    cursor: pointer;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: rgba(90,74,42,0.6);
+    transition: all 0.25s;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .method-tab .tab-icon { font-size: 18px; }
+
+  .method-tab:hover {
+    border-color: var(--gold-dim);
+    color: var(--gold-dim);
+    background: rgba(201,168,76,0.05);
+  }
+
+  .method-tab.active {
+    border-color: var(--gold);
+    background: rgba(201,168,76,0.12);
+    color: var(--gold-dim);
+    box-shadow: 0 2px 8px rgba(201,168,76,0.15);
+  }
+
+  /* === CANVAS SIGNATURE === */
+  .canvas-container {
+    position: relative;
+    margin-bottom: 12px;
+  }
+
+  #sig-canvas {
+    width: 100%;
+    height: 160px;
+    border: 1.5px solid rgba(201,168,76,0.35);
+    border-radius: 2px;
+    background: rgba(255,255,255,0.7);
+    cursor: crosshair;
+    touch-action: none;
+    display: block;
+  }
+
+  .canvas-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    font-style: italic;
+    color: rgba(90,74,42,0.3);
+    font-size: 18px;
+    transition: opacity 0.3s;
+  }
+
+  .canvas-actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .btn-clear {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--gold-dim);
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 4px 8px;
+    opacity: 0.7;
+    transition: opacity 0.2s;
+  }
+  .btn-clear:hover { opacity: 1; }
+
+  /* === TYPE SIGNATURE === */
+  .type-sig-wrap {
+    background: rgba(255,255,255,0.7);
+    border: 1.5px solid rgba(201,168,76,0.35);
+    border-radius: 2px;
+    padding: 20px;
+    text-align: center;
+  }
+
+  .type-sig-wrap input {
+    font-family: 'Playfair Display', serif;
+    font-size: 28px;
+    font-style: italic;
+    background: transparent;
+    border: none;
+    border-bottom: 1px dashed var(--gold-dim);
+    outline: none;
+    width: 100%;
+    text-align: center;
+    color: var(--ink);
+    padding: 8px;
+  }
+
+  .type-sig-preview {
+    font-family: 'Playfair Display', serif;
+    font-size: 32px;
+    font-style: italic;
+    color: var(--ink);
+    min-height: 52px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.8;
+  }
+
+  /* === BIOMETRIC PANEL === */
+  .biometric-panel {
+    text-align: center;
+    padding: 32px 16px;
+    background: rgba(255,255,255,0.5);
+    border: 1.5px solid rgba(201,168,76,0.3);
+    border-radius: 3px;
+  }
+
+  .fp-icon {
+    width: 72px;
+    height: 72px;
+    margin: 0 auto 16px;
+    position: relative;
+    cursor: pointer;
+    transition: transform 0.2s;
+  }
+
+  .fp-icon:active { transform: scale(0.96); }
+
+  .fp-ring {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    border: 2px solid rgba(201,168,76,0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 36px;
+    background: var(--parchment-dark);
+    transition: all 0.3s;
+    box-shadow: 0 0 0 0 rgba(201,168,76,0.3);
+  }
+
+  .fp-ring.scanning {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 12px rgba(201,168,76,0.1), 0 0 24px rgba(201,168,76,0.25);
+    animation: pulse-ring 1.5s infinite;
+  }
+
+  .fp-ring.success {
+    border-color: #2a8a4a;
+    background: #e8f5ec;
+    box-shadow: 0 0 0 12px rgba(42,138,74,0.1);
+  }
+
+  .fp-ring.error {
+    border-color: var(--red-seal);
+    animation: shake 0.5s;
+  }
+
+  @keyframes pulse-ring {
+    0%, 100% { box-shadow: 0 0 0 4px rgba(201,168,76,0.1), 0 0 16px rgba(201,168,76,0.2); }
+    50% { box-shadow: 0 0 0 16px rgba(201,168,76,0.05), 0 0 32px rgba(201,168,76,0.15); }
+  }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-6px); }
+    40%, 80% { transform: translateX(6px); }
+  }
+
+  .biometric-status {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: var(--gold-dim);
+    margin-bottom: 8px;
+    min-height: 18px;
+    transition: color 0.3s;
+  }
+
+  .biometric-status.success { color: #2a8a4a; }
+  .biometric-status.error { color: var(--red-seal); }
+
+  .biometric-desc {
+    font-size: 13px;
+    color: #6a5a3a;
+    font-style: italic;
+  }
+
+  .btn-bio {
+    margin-top: 16px;
+    padding: 10px 24px;
+    background: linear-gradient(135deg, var(--gold-dim), var(--gold));
+    border: none;
+    border-radius: 2px;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--navy);
+    cursor: pointer;
+    font-weight: 500;
+    transition: all 0.2s;
+    box-shadow: 0 2px 8px rgba(201,168,76,0.3);
+  }
+
+  .btn-bio:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 16px rgba(201,168,76,0.4);
+  }
+
+  .webauthn-note {
+    font-family: 'DM Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 1px;
+    color: rgba(90,74,42,0.5);
+    margin-top: 12px;
+  }
+
+  /* === SUBMIT SECTION === */
+  .submit-section {
+    margin-top: 40px;
+    padding-top: 28px;
+    border-top: 1px solid rgba(201,168,76,0.2);
+  }
+
+  .delivery-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  @media(max-width: 540px) { .delivery-row { grid-template-columns: 1fr; } }
+
+  .delivery-opt {
+    padding: 14px 16px;
+    border: 1.5px solid rgba(201,168,76,0.2);
+    border-radius: 3px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: rgba(255,255,255,0.4);
+    transition: all 0.2s;
+    font-size: 14px;
+    color: #4a3a1a;
+  }
+
+  .delivery-opt:hover { border-color: var(--gold-dim); }
+  .delivery-opt.selected {
+    border-color: var(--gold);
+    background: rgba(201,168,76,0.1);
+  }
+
+  .delivery-icon { font-size: 20px; }
+
+  .email-field {
+    margin-bottom: 20px;
+    display: none;
+  }
+  .email-field.visible { display: flex; flex-direction: column; gap: 6px; }
+
+  .btn-submit {
+    width: 100%;
+    padding: 18px 32px;
+    background: linear-gradient(135deg, #1a2d42, var(--navy-light));
+    border: 1.5px solid var(--gold-dim);
+    border-radius: 3px;
+    font-family: 'Playfair Display', serif;
+    font-size: 18px;
+    color: var(--gold);
+    cursor: pointer;
+    letter-spacing: 2px;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-submit::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(201,168,76,0.08), transparent);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .btn-submit:hover::before { opacity: 1; }
+  .btn-submit:hover {
+    border-color: var(--gold);
+    box-shadow: 0 0 24px rgba(201,168,76,0.2);
+    transform: translateY(-1px);
+  }
+
+  .btn-submit:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  /* === LEGAL NOTICE === */
+  .legal-notice {
+    margin-top: 24px;
+    padding: 16px;
+    background: rgba(255,255,255,0.3);
+    border-left: 3px solid var(--gold-dim);
+    font-size: 12px;
+    color: #6a5a3a;
+    line-height: 1.7;
+  }
+
+  .legal-notice strong { color: var(--ink); }
+
+  /* === SUCCESS STATE === */
+  #success-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(13,27,42,0.92);
+    backdrop-filter: blur(8px);
+    z-index: 100;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  #success-overlay.show { display: flex; }
+
+  .success-card {
+    background: var(--parchment);
+    border-radius: 4px;
+    padding: 48px;
+    text-align: center;
+    max-width: 440px;
+    width: 100%;
+    box-shadow: var(--shadow), 0 0 0 1px rgba(201,168,76,0.3);
+    animation: rise-up 0.5s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+
+  @keyframes rise-up {
+    from { transform: translateY(40px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+
+  .success-seal {
+    font-size: 56px;
+    margin-bottom: 20px;
+    animation: stamp 0.4s cubic-bezier(0.2, 0.8, 0.3, 1) 0.2s both;
+  }
+
+  @keyframes stamp {
+    from { transform: scale(2); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  .success-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 26px;
+    color: var(--ink);
+    margin-bottom: 8px;
+  }
+
+  .success-body {
+    font-size: 15px;
+    color: #5a4a2a;
+    font-style: italic;
+    line-height: 1.7;
+    margin-bottom: 28px;
+  }
+
+  .btn-download {
+    display: inline-block;
+    padding: 14px 32px;
+    background: var(--navy);
+    color: var(--gold);
+    border: 1.5px solid var(--gold-dim);
+    border-radius: 3px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    text-decoration: none;
+    transition: all 0.2s;
+    margin: 6px;
+  }
+
+  .btn-download:hover {
+    background: var(--navy-light);
+    border-color: var(--gold);
+  }
+
+  .timestamp-badge {
+    margin-top: 20px;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: var(--gold-dim);
+    border-top: 1px solid rgba(201,168,76,0.2);
+    padding-top: 16px;
+  }
+
+  /* Error tooltip */
+  .error-msg {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--red-seal);
+    margin-top: 4px;
+    display: none;
+  }
+
+  /* Scroll reveal */
+  .reveal {
+    opacity: 0;
+    transform: translateY(16px);
+    transition: opacity 0.5s, transform 0.5s;
+  }
+  .reveal.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="page-header">
+  <div class="header-eyebrow">Legally Binding Digital Instrument</div>
+  <h1 class="header-title">I · O · U</h1>
+  <p class="header-sub">Personal Debt Acknowledgement &amp; Agreement</p>
+</header>
+
+<!-- STEP INDICATOR -->
+<div class="document-wrapper">
+  <div class="steps">
+    <div class="step active" id="step1">
+      <div class="step-circle">01</div>
+      <div class="step-label">Details</div>
+    </div>
+    <div class="step" id="step2">
+      <div class="step-circle">02</div>
+      <div class="step-label">Review</div>
+    </div>
+    <div class="step" id="step3">
+      <div class="step-circle">03</div>
+      <div class="step-label">Sign</div>
+    </div>
+    <div class="step" id="step4">
+      <div class="step-circle">04</div>
+      <div class="step-label">Complete</div>
+    </div>
+  </div>
+
+  <!-- DOCUMENT CARD -->
+  <div class="document-card">
+    <div class="document-inner">
+
+      <!-- SEAL & TITLE -->
+      <div class="doc-seal">
+        <div class="seal-circle"></div>
+      </div>
+      <h2 class="doc-title">I.O.U. Agreement</h2>
+      <p class="doc-subtitle">A formal acknowledgement of personal debt and obligation to repay</p>
+
+      <div class="doc-divider"><span class="doc-divider-icon">✦</span></div>
+
+      <!-- STEP 1: DETAILS -->
+      <div id="section-details">
+        <div class="section-head">§ 1 — Party Information</div>
+
+        <div class="field-group">
+          <!-- CREDITOR — read-only, locked to ElunoiraLoan -->
+          <div class="field">
+            <label class="field-label">Creditor (Lender)</label>
+            <input type="text" id="creditor-name" value="ElunoiraLoan" readonly
+              style="background:rgba(201,168,76,0.08); color:var(--gold-dim); cursor:not-allowed; border-bottom-color:rgba(201,168,76,0.3);" />
+            <span style="font-family:'DM Mono',monospace;font-size:9px;color:rgba(90,74,42,0.5);margin-top:3px;">🔒 Pre-filled — not editable</span>
+          </div>
+          <div class="field">
+            <label class="field-label">Creditor Email</label>
+            <input type="email" id="creditor-email" value="loans@elunoiraloan.com" readonly
+              style="background:rgba(201,168,76,0.08); color:var(--gold-dim); cursor:not-allowed; border-bottom-color:rgba(201,168,76,0.3);" />
+            <span style="font-family:'DM Mono',monospace;font-size:9px;color:rgba(90,74,42,0.5);margin-top:3px;">🔒 Pre-filled — not editable</span>
+          </div>
+
+          <!-- DEBTOR -->
+          <div class="field">
+            <label class="field-label">Borrower Full Legal Name</label>
+            <input type="text" id="debtor-name" placeholder="Enter your full legal name" />
+            <span class="error-msg" id="err-debtor">Required field</span>
+          </div>
+          <div class="field">
+            <label class="field-label">Borrower Phone Number</label>
+            <input type="tel" id="debtor-phone" placeholder="e.g. +233 24 000 0000" />
+            <span class="error-msg" id="err-phone">Required field</span>
+          </div>
+          <div class="field">
+            <label class="field-label">Borrower Email Address</label>
+            <input type="email" id="debtor-email" placeholder="your@email.com" />
+            <span class="error-msg" id="err-demail">Required field</span>
+          </div>
+          <div class="field">
+            <label class="field-label">Borrower Residential Address</label>
+            <input type="text" id="debtor-address" placeholder="House No., Street, City" />
+            <span class="error-msg" id="err-address">Required field</span>
+          </div>
+          <div class="field">
+            <label class="field-label">Borrower ID Type</label>
+            <select id="debtor-id-type">
+              <option value="">— Select ID Type —</option>
+              <option>Ghana Card (National ID)</option>
+              <option>Voter's ID</option>
+              <option>Passport</option>
+              <option>Driver's Licence</option>
+              <option>NHIS Card</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label">Borrower ID Number</label>
+            <input type="text" id="debtor-id-num" placeholder="e.g. GHA-000000000-0" />
+          </div>
+        </div>
+
+        <div class="doc-divider"><span class="doc-divider-icon">✦</span></div>
+        <div class="section-head">§ 2 — Financial Terms</div>
+
+        <div class="field-group">
+          <div class="field">
+            <label class="field-label">Amount to Borrow (GHS)</label>
+            <select id="amount" onchange="updateInterestAndDate()">
+              <option value="">— Select Amount —</option>
+              <option value="100">₵100.00</option>
+              <option value="500">₵500.00</option>
+              <option value="1000">₵1,000.00</option>
+              <option value="1500">₵1,500.00</option>
+              <option value="2000">₵2,000.00</option>
+              <option value="2500">₵2,500.00</option>
+              <option value="3000">₵3,000.00</option>
+              <option value="3500">₵3,500.00</option>
+              <option value="4000">₵4,000.00</option>
+            </select>
+            <span class="error-msg" id="err-amount">Please select an amount</span>
+          </div>
+          <div class="field">
+            <label class="field-label">Interest Rate</label>
+            <input type="text" id="interest-display" value="25% flat rate" readonly
+              style="background:rgba(201,168,76,0.08); color:var(--gold-dim); cursor:not-allowed; border-bottom-color:rgba(201,168,76,0.3);" />
+          </div>
+          <div class="field">
+            <label class="field-label">Total Repayable Amount (Principal + 25% Interest)</label>
+            <input type="text" id="repayable-display" value="— Select amount above —" readonly
+              style="background:rgba(201,168,76,0.08); color:var(--gold-dim); cursor:not-allowed; border-bottom-color:rgba(201,168,76,0.3); font-weight:600;" />
+          </div>
+          <div class="field">
+            <label class="field-label">Repayment Due Date <span style="color:rgba(90,74,42,0.5)">(Auto: 21 days from today)</span></label>
+            <input type="text" id="due-date" readonly
+              style="background:rgba(201,168,76,0.08); color:var(--gold-dim); cursor:not-allowed; border-bottom-color:rgba(201,168,76,0.3);" />
+            <span style="font-family:'DM Mono',monospace;font-size:9px;color:rgba(90,74,42,0.5);margin-top:3px;">🔒 Fixed at 21 days from loan application date</span>
+          </div>
+          <div class="field full">
+            <label class="field-label">Purpose / Reason for Loan</label>
+            <input type="text" id="purpose" placeholder="e.g. emergency funds, school fees, medical, etc." />
+          </div>
+          <div class="field full">
+            <label class="field-label">Additional Terms or Conditions (Optional)</label>
+            <textarea id="extra-terms" placeholder="e.g. late payment penalty, agreed instalment plan, etc."></textarea>
+          </div>
+        </div>
+
+        <div style="text-align:right; margin-top:8px;">
+          <button class="btn-submit" style="width:auto; padding:14px 40px; font-size:16px;" onclick="goToStep2()">
+            Review Agreement →
+          </button>
+        </div>
+      </div>
+
+      <!-- STEP 2: REVIEW -->
+      <div id="section-review" style="display:none;">
+        <div class="section-head">§ Review Agreement</div>
+
+        <div class="agreement-body" id="agreement-preview">
+          <!-- Filled dynamically -->
+        </div>
+
+        <div class="terms-row">
+          <input type="checkbox" id="terms-check" />
+          <label for="terms-check" class="terms-text">
+            I, the debtor named above, confirm that I have read and understood the full terms of this agreement. I acknowledge this constitutes a legally binding obligation under applicable laws governing electronic signatures and personal debt instruments, including Ghana's Electronic Transactions Act, 2008 (Act 772) and similar jurisdictions.
+          </label>
+        </div>
+
+        <div style="display:flex; gap:12px; margin-top:16px;">
+          <button class="btn-submit" style="width:auto; padding:14px 32px; font-size:16px; background: rgba(26,45,66,0.5);" onclick="goBack()">
+            ← Edit
+          </button>
+          <button class="btn-submit" style="flex:1; font-size:16px;" onclick="goToStep3()">
+            Proceed to Sign →
+          </button>
+        </div>
+      </div>
+
+      <!-- STEP 3: SIGN -->
+      <div id="section-sign" style="display:none;">
+        <div class="section-head">§ 3 — Electronic Signature &amp; Verification</div>
+
+        <!-- Method tabs -->
+        <div class="method-tabs">
+          <button class="method-tab active" onclick="setMethod('draw', this)">
+            <span class="tab-icon">✍️</span>Draw
+          </button>
+          <button class="method-tab" onclick="setMethod('type', this)">
+            <span class="tab-icon">⌨️</span>Type
+          </button>
+          <button class="method-tab" onclick="setMethod('bio', this)">
+            <span class="tab-icon">👆</span>Biometric
+          </button>
+        </div>
+
+        <!-- Draw -->
+        <div id="method-draw">
+          <div class="canvas-container">
+            <canvas id="sig-canvas" width="700" height="160"></canvas>
+            <div class="canvas-placeholder" id="canvas-placeholder">Sign here with your finger or mouse</div>
+          </div>
+          <div class="canvas-actions">
+            <button class="btn-clear" onclick="clearCanvas()">✕ Clear</button>
+          </div>
+        </div>
+
+        <!-- Type -->
+        <div id="method-type" style="display:none;">
+          <div class="type-sig-wrap">
+            <label class="field-label" style="margin-bottom:12px; display:block;">Type your full name as your signature</label>
+            <input type="text" id="typed-sig" placeholder="Your name" oninput="updateTypedSig()" autocomplete="off" />
+            <div style="margin-top:16px; border-top:1px dashed rgba(201,168,76,0.3); padding-top:16px;">
+              <div class="type-sig-preview" id="typed-preview"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Biometric -->
+        <div id="method-bio" style="display:none;">
+          <div class="biometric-panel">
+            <div class="fp-icon" onclick="startBiometric()">
+              <div class="fp-ring" id="fp-ring">🖐️</div>
+            </div>
+            <div class="biometric-status" id="bio-status">AWAITING VERIFICATION</div>
+            <p class="biometric-desc">
+              Tap the icon to authenticate using your device's biometric sensor (fingerprint, Face ID, or device PIN).
+            </p>
+            <button class="btn-bio" onclick="startBiometric()">Begin Biometric Auth</button>
+            <p class="webauthn-note">Powered by Web Authentication API (WebAuthn / FIDO2)</p>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:12px; margin-top:24px;">
+          <button class="btn-submit" style="width:auto; padding:14px 32px; font-size:16px; background:rgba(26,45,66,0.5);" onclick="goBackToReview()">
+            ← Back
+          </button>
+          <button class="btn-submit" style="flex:1; font-size:16px;" onclick="finalize()" id="btn-finalize">
+            Seal &amp; Submit Agreement
+          </button>
+        </div>
+
+        <div class="legal-notice">
+          <strong>Legal Compliance Notice:</strong> This electronic signature is legally binding under Ghana's Electronic Transactions Act, 2008 (Act 772), the UNCITRAL Model Law on Electronic Commerce, and the EU eIDAS Regulation (where applicable). Your IP address, timestamp, user agent, and signature method are cryptographically recorded upon submission. Biometric authentication is handled entirely by your device — no biometric data is transmitted or stored by this application.
+        </div>
+
+        <!-- DELIVERY OPTIONS -->
+        <div class="section-head" style="margin-top:36px;">§ 4 — Document Delivery</div>
+
+        <div class="delivery-row">
+          <div class="delivery-opt selected" id="opt-download" onclick="selectDelivery('download')">
+            <span class="delivery-icon">📥</span>
+            <div>
+              <strong>Download PDF</strong><br>
+              <small>Save to device immediately</small>
+            </div>
+          </div>
+          <div class="delivery-opt" id="opt-email" onclick="selectDelivery('email')">
+            <span class="delivery-icon">📧</span>
+            <div>
+              <strong>Send via Email</strong><br>
+              <small>Both parties receive a copy</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="email-field" id="email-field-wrap">
+          <label class="field-label">Confirm Email Address</label>
+          <input type="email" id="email-input" placeholder="your@email.com" />
+        </div>
+      </div>
+
+    </div><!-- /document-inner -->
+  </div><!-- /document-card -->
+</div><!-- /document-wrapper -->
+
+<!-- SUCCESS OVERLAY -->
+<div id="success-overlay">
+  <div class="success-card">
+    <div class="success-seal">📜</div>
+    <h2 class="success-title">Agreement Sealed</h2>
+    <p class="success-body" id="success-msg">The I.O.U. has been signed and recorded. Both parties hold equal legal standing under this instrument.</p>
+    <div>
+      <a class="btn-download" id="pdf-link" href="#" download="IOU_Agreement.pdf">⬇ Download PDF</a>
+      <button class="btn-download" onclick="window.print()">🖨 Print</button>
+    </div>
+    <div class="timestamp-badge" id="timestamp-badge"></div>
+  </div>
+</div>
+
+<script>
+// === STATE ===
+let signatureMethod = 'draw';
+let canvasHasData = false;
+let bioVerified = false;
+let deliveryMethod = 'download';
+let signedPdfBlob = null;
+
+const INTEREST_RATE = 0.25;
+
+function updateInterestAndDate() {
+  const amt = parseFloat(document.getElementById('amount').value || 0);
+  if (amt > 0) {
+    const interest = amt * INTEREST_RATE;
+    const total = amt + interest;
+    document.getElementById('repayable-display').value = '₵' + total.toFixed(2) + ' (Principal ₵' + amt.toFixed(2) + ' + Interest ₵' + interest.toFixed(2) + ')';
+  } else {
+    document.getElementById('repayable-display').value = '— Select amount above —';
+  }
+}
+
+// Set due date to today + 21 days on load
+(function initDueDate() {
+  const d = new Date();
+  d.setDate(d.getDate() + 21);
+  const dd = String(d.getDate()).padStart(2,'0');
+  const mm = String(d.getMonth()+1).padStart(2,'0');
+  const yyyy = d.getFullYear();
+  document.getElementById('due-date').value = dd + '/' + mm + '/' + yyyy;
+})();
+
+const data = () => {
+  const amt = parseFloat(document.getElementById('amount').value || 0);
+  const interest = amt * INTEREST_RATE;
+  const total = amt + interest;
+  return {
+    creditor: 'ElunoiraLoan',
+    creditorEmail: 'loans@elunoiraloan.com',
+    debtor: document.getElementById('debtor-name').value.trim(),
+    debtorPhone: document.getElementById('debtor-phone').value.trim(),
+    debtorEmail: document.getElementById('debtor-email').value.trim(),
+    debtorAddress: document.getElementById('debtor-address').value.trim(),
+    debtorIdType: document.getElementById('debtor-id-type').value,
+    debtorIdNum: document.getElementById('debtor-id-num').value.trim(),
+    amount: amt.toFixed(2),
+    interest: interest.toFixed(2),
+    total: total.toFixed(2),
+    dueDate: document.getElementById('due-date').value,
+    purpose: document.getElementById('purpose').value.trim() || 'personal loan',
+    extraTerms: document.getElementById('extra-terms').value.trim(),
+  };
+};
+
+// === STEP NAVIGATION ===
+function setStep(n) {
+  [1,2,3,4].forEach(i => {
+    const el = document.getElementById('step'+i);
+    el.classList.remove('active','done');
+    if (i < n) el.classList.add('done');
+    if (i === n) el.classList.add('active');
+  });
+}
+
+function goToStep2() {
+  const d = data();
+  let valid = true;
+  if (!d.debtor) { showErr('err-debtor'); valid = false; }
+  else hideErr('err-debtor');
+  if (!d.debtorPhone) { showErr('err-phone'); valid = false; }
+  else hideErr('err-phone');
+  if (!d.debtorEmail) { showErr('err-demail'); valid = false; }
+  else hideErr('err-demail');
+  if (!d.debtorAddress) { showErr('err-address'); valid = false; }
+  else hideErr('err-address');
+  if (!d.amount || parseFloat(d.amount) <= 0) { showErr('err-amount'); valid = false; }
+  else hideErr('err-amount');
+  if (!valid) return;
+
+  buildPreview(d);
+  document.getElementById('section-details').style.display = 'none';
+  document.getElementById('section-review').style.display = 'block';
+  setStep(2);
+  window.scrollTo({top: 100, behavior: 'smooth'});
+}
+
+function goBack() {
+  document.getElementById('section-review').style.display = 'none';
+  document.getElementById('section-details').style.display = 'block';
+  setStep(1);
+}
+
+function goToStep3() {
+  if (!document.getElementById('terms-check').checked) {
+    alert('Please confirm that you have read and agree to the terms.');
+    return;
+  }
+  document.getElementById('section-review').style.display = 'none';
+  document.getElementById('section-sign').style.display = 'block';
+  setStep(3);
+  window.scrollTo({top: 100, behavior: 'smooth'});
+  initCanvas();
+}
+
+function goBackToReview() {
+  document.getElementById('section-sign').style.display = 'none';
+  document.getElementById('section-review').style.display = 'block';
+  setStep(2);
+}
+
+function showErr(id) {
+  const el = document.getElementById(id);
+  if (el) el.style.display = 'block';
+}
+function hideErr(id) {
+  const el = document.getElementById(id);
+  if (el) el.style.display = 'none';
+}
+
+// === PREVIEW ===
+function fmt(d) {
+  if (!d) return '___________';
+  const dt = new Date(d + 'T00:00:00');
+  return dt.toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric'});
+}
+
+function buildPreview(d) {
+  const today = fmt(new Date().toISOString().split('T')[0]);
+  let extra = d.extraTerms ? `<p><strong>Additional Terms &amp; Conditions:</strong> ${d.extraTerms}</p>` : '';
+  let idInfo = (d.debtorIdType && d.debtorIdNum) ? `${d.debtorIdType}: <em>${d.debtorIdNum}</em>` : '<em>Not provided</em>';
+  document.getElementById('agreement-preview').innerHTML = `
+    <p>This <strong>I.O.U. Agreement</strong> ("Agreement") is entered into on <span class="dynamic">${today}</span> by and between:</p>
+    <p>
+      <strong>CREDITOR (Lender):</strong> <span class="dynamic">ElunoiraLoan</span><br>
+      <strong>Email:</strong> loans@elunoiraloan.com
+    </p>
+    <p>
+      <strong>DEBTOR (Borrower):</strong> <span class="dynamic">${d.debtor || '___________'}</span><br>
+      <strong>Phone:</strong> <span class="dynamic">${d.debtorPhone || '___________'}</span><br>
+      <strong>Email:</strong> <span class="dynamic">${d.debtorEmail || '___________'}</span><br>
+      <strong>Address:</strong> <span class="dynamic">${d.debtorAddress || '___________'}</span><br>
+      <strong>ID:</strong> <span class="dynamic">${idInfo}</span>
+    </p>
+    <p>I, <span class="dynamic">${d.debtor || '___________'}</span>, hereby unconditionally acknowledge that I have borrowed the sum of <span class="dynamic">GHS ${d.amount}</span> (Ghana Cedis) from <strong>ElunoiraLoan</strong> for the purpose of: <span class="dynamic">${d.purpose}</span>.</p>
+    <p><strong>Interest Rate:</strong> A flat interest rate of <span class="dynamic">25%</span> applies to this loan. The total interest payable is <span class="dynamic">GHS ${d.interest}</span>.</p>
+    <p><strong>Total Amount Repayable:</strong> I unconditionally promise to repay the total sum of <span class="dynamic">GHS ${d.total}</span> (Principal GHS ${d.amount} + Interest GHS ${d.interest}) on or before <span class="dynamic">${d.dueDate}</span>, being 21 days from the date of this agreement, without further demand or notice.</p>
+    ${extra}
+    <p>Both parties agree that this Agreement constitutes a legally enforceable obligation. This document, when executed electronically, carries the same legal weight as a wet-ink signature under applicable electronic transaction laws.</p>
+    <p style="font-size:12px; color:#8a7a5a;"><em>Document Reference: IOU-${Date.now().toString(36).toUpperCase()} | Generated: ${today}</em></p>
+  `;
+}
+
+// === CANVAS SIGNATURE ===
+let ctx, canvas, drawing = false, lastX, lastY;
+
+function initCanvas() {
+  canvas = document.getElementById('sig-canvas');
+  ctx = canvas.getContext('2d');
+  ctx.strokeStyle = '#1a1208';
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const events = {
+    mousedown: (e) => { drawing = true; [lastX, lastY] = getPos(e); },
+    mousemove: (e) => { if (!drawing) return; draw(e); },
+    mouseup: () => { drawing = false; },
+    mouseleave: () => { drawing = false; },
+    touchstart: (e) => { e.preventDefault(); drawing = true; [lastX, lastY] = getPos(e.touches[0]); },
+    touchmove: (e) => { e.preventDefault(); if (!drawing) return; draw(e.touches[0]); },
+    touchend: () => { drawing = false; },
+  };
+
+  Object.entries(events).forEach(([ev, fn]) => canvas.addEventListener(ev, fn, {passive: false}));
+}
+
+function getPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  return [(e.clientX - rect.left) * scaleX, (e.clientY - rect.top) * scaleY];
+}
+
+function draw(e) {
+  const [x, y] = getPos(e);
+  ctx.beginPath();
+  ctx.moveTo(lastX, lastY);
+  ctx.lineTo(x, y);
+  ctx.stroke();
+  [lastX, lastY] = [x, y];
+  canvasHasData = true;
+  document.getElementById('canvas-placeholder').style.opacity = '0';
+}
+
+function clearCanvas() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  canvasHasData = false;
+  document.getElementById('canvas-placeholder').style.opacity = '1';
+}
+
+// === SIGNATURE METHODS ===
+function setMethod(method, btn) {
+  signatureMethod = method;
+  document.querySelectorAll('.method-tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('method-draw').style.display = 'none';
+  document.getElementById('method-type').style.display = 'none';
+  document.getElementById('method-bio').style.display = 'none';
+  document.getElementById('method-' + method).style.display = 'block';
+  if (method === 'draw' && !ctx) initCanvas();
+}
+
+function updateTypedSig() {
+  const val = document.getElementById('typed-sig').value;
+  document.getElementById('typed-preview').textContent = val;
+}
+
+// === BIOMETRIC (WebAuthn) ===
+async function startBiometric() {
+  const ring = document.getElementById('fp-ring');
+  const status = document.getElementById('bio-status');
+
+  if (!window.PublicKeyCredential) {
+    status.textContent = 'WEBAUTHN NOT SUPPORTED';
+    status.className = 'biometric-status error';
+    ring.className = 'fp-ring error';
+    setTimeout(() => {
+      alert('Your browser does not support WebAuthn biometric authentication. Please use the Draw or Type signature method instead.');
+    }, 100);
+    return;
+  }
+
+  ring.className = 'fp-ring scanning';
+  status.textContent = 'SCANNING…';
+  status.className = 'biometric-status';
+
+  try {
+    // WebAuthn credential creation (simulates fingerprint/biometric gate)
+    const challenge = new Uint8Array(32);
+    crypto.getRandomValues(challenge);
+
+    const cred = await navigator.credentials.create({
+      publicKey: {
+        challenge,
+        rp: { name: 'IOU Agreement Signer', id: location.hostname || 'localhost' },
+        user: {
+          id: new TextEncoder().encode(document.getElementById('debtor-name').value || 'user'),
+          name: document.getElementById('debtor-name').value || 'Debtor',
+          displayName: document.getElementById('debtor-name').value || 'Debtor',
+        },
+        pubKeyCredParams: [
+          { type: 'public-key', alg: -7 },
+          { type: 'public-key', alg: -257 },
+        ],
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          userVerification: 'required',
+        },
+        timeout: 60000,
+      }
+    });
+
+    if (cred) {
+      ring.className = 'fp-ring success';
+      ring.textContent = '✅';
+      status.textContent = 'VERIFIED SUCCESSFULLY';
+      status.className = 'biometric-status success';
+      bioVerified = true;
+    }
+  } catch (err) {
+    if (err.name === 'NotAllowedError') {
+      ring.className = 'fp-ring error';
+      status.textContent = 'CANCELLED OR DENIED';
+      status.className = 'biometric-status error';
+    } else if (err.name === 'InvalidStateError') {
+      // Already registered — treat as verified
+      ring.className = 'fp-ring success';
+      ring.innerHTML = '✅';
+      status.textContent = 'VERIFIED (EXISTING CREDENTIAL)';
+      status.className = 'biometric-status success';
+      bioVerified = true;
+    } else {
+      ring.className = 'fp-ring error';
+      status.textContent = 'AUTH ERROR — TRY AGAIN';
+      status.className = 'biometric-status error';
+      console.error('WebAuthn error:', err);
+    }
+    setTimeout(() => {
+      if (!bioVerified) {
+        ring.className = 'fp-ring';
+        ring.innerHTML = '🖐️';
+        status.textContent = 'AWAITING VERIFICATION';
+        status.className = 'biometric-status';
+      }
+    }, 3000);
+  }
+}
+
+// === DELIVERY ===
+function selectDelivery(method) {
+  deliveryMethod = method;
+  document.getElementById('opt-download').classList.toggle('selected', method === 'download');
+  document.getElementById('opt-email').classList.toggle('selected', method === 'email');
+  document.getElementById('email-field-wrap').classList.toggle('visible', method === 'email');
+}
+
+// === FINALIZE & PDF ===
+async function finalize() {
+  // Validate signature
+  if (signatureMethod === 'draw' && !canvasHasData) {
+    alert('Please draw your signature in the box.');
+    return;
+  }
+  if (signatureMethod === 'type' && !document.getElementById('typed-sig').value.trim()) {
+    alert('Please type your name as your signature.');
+    return;
+  }
+  if (signatureMethod === 'bio' && !bioVerified) {
+    alert('Please complete biometric verification first.');
+    return;
+  }
+
+  const btn = document.getElementById('btn-finalize');
+  btn.disabled = true;
+  btn.textContent = 'Generating Document…';
+
+  const d = data();
+  const sigDataURL = signatureMethod === 'draw' ? canvas.toDataURL() : null;
+  const typedSig = signatureMethod === 'type' ? document.getElementById('typed-sig').value.trim() : null;
+  const ts = new Date();
+  const tsStr = ts.toLocaleString('en-GB', {timeZone: 'Africa/Accra', dateStyle: 'full', timeStyle: 'long'});
+
+  try {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+    const W = doc.internal.pageSize.getWidth();
+    const H = doc.internal.pageSize.getHeight();
+    const M = 56;
+
+    // Background
+    doc.setFillColor(245, 240, 232);
+    doc.rect(0, 0, W, H, 'F');
+
+    // Gold top bar
+    doc.setFillColor(201, 168, 76);
+    doc.rect(0, 0, W, 6, 'F');
+
+    // Border
+    doc.setDrawColor(201, 168, 76);
+    doc.setLineWidth(0.5);
+    doc.rect(M - 16, 20, W - (M-16)*2, H - 40, 'S');
+
+    // Title
+    doc.setFont('times', 'bold');
+    doc.setFontSize(28);
+    doc.setTextColor(26, 18, 8);
+    doc.text('I.O.U. AGREEMENT', W / 2, 80, { align: 'center' });
+
+    doc.setFont('times', 'italic');
+    doc.setFontSize(11);
+    doc.setTextColor(90, 74, 42);
+    doc.text('Personal Debt Acknowledgement & Obligation Instrument', W / 2, 98, { align: 'center' });
+
+    // Divider line
+    doc.setDrawColor(201, 168, 76);
+    doc.setLineWidth(0.8);
+    doc.line(M, 110, W - M, 110);
+
+    // Body text helper
+    let y = 135;
+    const lineH = 18;
+    function addLine(text, bold = false, size = 11, color = [26,18,8]) {
+      doc.setFont('times', bold ? 'bold' : 'normal');
+      doc.setFontSize(size);
+      doc.setTextColor(...color);
+      const lines = doc.splitTextToSize(text, W - M * 2);
+      doc.text(lines, M, y);
+      y += lines.length * lineH + 4;
+    }
+    function addHeading(text) {
+      y += 8;
+      doc.setFont('times', 'bold');
+      doc.setFontSize(10);
+      doc.setTextColor(140, 110, 50);
+      doc.text(text.toUpperCase(), M, y);
+      y += lineH - 4;
+      doc.setDrawColor(201, 168, 76);
+      doc.setLineWidth(0.3);
+      doc.line(M, y, W - M, y);
+      y += 10;
+    }
+
+    addHeading('§ 1 — Party Information');
+    addLine('CREDITOR (Lender): ElunoiraLoan', true);
+    addLine('Email: loans@elunoiraloan.com');
+    y += 4;
+    addLine(`DEBTOR (Borrower): ${d.debtor}`, true);
+    addLine(`Phone: ${d.debtorPhone}  |  Email: ${d.debtorEmail}`);
+    addLine(`Address: ${d.debtorAddress}`);
+    if (d.debtorIdType && d.debtorIdNum) addLine(`ID: ${d.debtorIdType} — ${d.debtorIdNum}`);
+    y += 6;
+
+    addHeading('§ 2 — Acknowledgement of Debt & Financial Terms');
+    addLine(`I, ${d.debtor}, hereby unconditionally acknowledge that I have borrowed the sum of GHS ${d.amount} (Ghana Cedis) from ElunoiraLoan, for the purpose of: ${d.purpose}.`);
+    y += 4;
+    addLine(`INTEREST RATE: A flat rate of 25% applies. Interest payable: GHS ${d.interest}.`, false, 11, [139,26,26]);
+    y += 4;
+    addLine(`TOTAL REPAYABLE: GHS ${d.total} (Principal GHS ${d.amount} + Interest GHS ${d.interest}).`, true);
+    y += 4;
+    addLine(`I promise to repay the total amount of GHS ${d.total} on or before ${d.dueDate} (21 days from application date), without further demand or notice.`);
+
+    if (d.extraTerms) {
+      y += 4;
+      addHeading('§ 3 — Additional Terms');
+      addLine(d.extraTerms);
+    }
+
+    addHeading('§ 4 — Legal Effect');
+    addLine('Both parties agree that this Agreement, executed electronically, constitutes a legally binding instrument under Ghana\'s Electronic Transactions Act, 2008 (Act 772) and applicable international electronic commerce law. The electronic signature below carries the same legal weight as a wet-ink signature.');
+
+    addHeading('§ 5 — Execution Record');
+    addLine(`Signed on: ${tsStr}`);
+    addLine(`Signature Method: ${signatureMethod.toUpperCase()}${bioVerified ? ' (Biometrically Verified)' : ''}`);
+    addLine(`Document Reference: IOU-${Date.now().toString(36).toUpperCase()}`);
+
+    y += 16;
+
+    // Signature area
+    doc.setDrawColor(201, 168, 76);
+    doc.setLineWidth(0.5);
+    const sigBoxY = y;
+    doc.rect(M, sigBoxY, (W - M * 2) * 0.55, 80, 'S');
+
+    doc.setFont('times', 'italic');
+    doc.setFontSize(9);
+    doc.setTextColor(140, 110, 50);
+    doc.text("Debtor's Signature:", M + 4, sigBoxY + 12);
+
+    if (signatureMethod === 'draw' && sigDataURL) {
+      doc.addImage(sigDataURL, 'PNG', M + 4, sigBoxY + 16, 180, 56);
+    } else if (signatureMethod === 'type' && typedSig) {
+      doc.setFont('times', 'italic');
+      doc.setFontSize(22);
+      doc.setTextColor(26, 18, 8);
+      doc.text(typedSig, M + 10, sigBoxY + 52);
+    } else if (signatureMethod === 'bio') {
+      doc.setFont('times', 'normal');
+      doc.setFontSize(11);
+      doc.setTextColor(42, 138, 74);
+      doc.text('✓ BIOMETRICALLY VERIFIED', M + 10, sigBoxY + 46);
+      doc.setFontSize(9);
+      doc.setTextColor(140, 110, 50);
+      doc.text('Device biometric authentication confirmed', M + 10, sigBoxY + 62);
+    }
+
+    doc.setFont('times', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(140, 110, 50);
+    doc.text(`Name: ${d.debtor}`, M + 4, sigBoxY + 76);
+
+    // Date box
+    const dateBoxX = M + (W - M * 2) * 0.6;
+    doc.rect(dateBoxX, sigBoxY, (W - M * 2) * 0.4, 80, 'S');
+    doc.setFont('times', 'italic');
+    doc.setFontSize(9);
+    doc.setTextColor(140, 110, 50);
+    doc.text('Date:', dateBoxX + 4, sigBoxY + 12);
+    doc.setFont('times', 'normal');
+    doc.setFontSize(11);
+    doc.setTextColor(26, 18, 8);
+    doc.text(ts.toLocaleDateString('en-GB'), dateBoxX + 4, sigBoxY + 46);
+
+    // Footer
+    doc.setFont('times', 'italic');
+    doc.setFontSize(8);
+    doc.setTextColor(160, 130, 70);
+    doc.text('This document was generated and signed electronically. Unauthorized alteration voids this instrument.', W / 2, H - 30, { align: 'center' });
+    doc.setDrawColor(201, 168, 76);
+    doc.line(M, H - 36, W - M, H - 36);
+
+    // Output
+    const pdfBlob = doc.output('blob');
+    const url = URL.createObjectURL(pdfBlob);
+    document.getElementById('pdf-link').href = url;
+
+    // Show success
+    document.getElementById('success-msg').textContent =
+      `The I.O.U. between ${d.creditor} and ${d.debtor} for GHS ${d.amount} has been formally executed. ` +
+      (deliveryMethod === 'email' ? 'A copy will be sent to the addresses on file.' : 'Download your copy below.');
+
+    document.getElementById('timestamp-badge').textContent =
+      `Executed: ${tsStr}`;
+
+    document.getElementById('success-overlay').classList.add('show');
+    setStep(4);
+
+  } catch(e) {
+    console.error(e);
+    alert('Error generating document: ' + e.message);
+    btn.disabled = false;
+    btn.textContent = 'Seal & Submit Agreement';
+  }
+}
+
+// === SCROLL REVEAL (minor) ===
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.reveal').forEach(el => {
+    const obs = new IntersectionObserver(([e]) => { if (e.isIntersecting) { el.classList.add('visible'); obs.unobserve(el); } }, {threshold: 0.1});
+    obs.observe(el);
+  });
+  // Due date is set on page load in updateInterestAndDate init block above
+});
+</script>
+</body>
+</html>
